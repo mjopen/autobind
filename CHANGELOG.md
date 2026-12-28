@@ -7,6 +7,15 @@
 
 ## [1.0.0] - 2026-12-26
 
+### 特性：转换类型补全（P1，对标 fastjson/hutool/mapstruct 差距分析）
+- **InetAddress / Currency / Pattern 三类型补全**：差距分析（vs fastjson2/hutool 5.8/mapstruct 1.6 源级核查）确认 AutoBind 在主流标量/日期/集合/枚举/数组上已追平或超过三库，真实缺口仅这三个非标准类型。`NormalConverter` 新增三分支（与 URL/URI/File 同模式：null 空值、String→convertToString→构造、同类型直传、castSafe 包装），`ResolvableConverters.normalTypes` 注册三项：
+  - `InetAddress`：`InetAddress.getByName(host)`（对标 fastjson MiscCodec）
+  - `Currency`：`Currency.getInstance(code)` ISO-4217（对标 fastjson/hutool）
+  - `Pattern`：`Pattern.compile(regex)`（对标 fastjson/Jackson；仅默认 flags，自定义 flags 不保留——与三库一致，需自定义走 SPI registerConverter）
+- **回归测试**：`ScalarTypeCoverageTest.testInetAddressCurrencyPattern` 覆盖 String 入、同类型直传、null 空值、toString 往返（Pattern 断言用 `pattern()` 比较正则串——Pattern 不重写 equals 身份相等，与 fastjson/Jackson 同限制）
+- **明确不补**（三库共识或非 AutoBind 职责）：InputStream/Reader 目标（三库皆不支持）、Throwable（异常重建非转换语义）、AtomicStamped/MarkableReference（三库皆无）、LongAdder（监控场景）、Joda/Money/Triple（第三方类型走 SPI）、Hijrah 等罕见历法
+- **验证**：全量测试 280 全绿（core 10 + api 270，新增 1 用例），BUILD SUCCESS
+
 ### 发布坐标确定
 - **groupId `cn.autobind` → `io.github.mjopen`**：Maven Central Portal 要求 groupId 命名空间可验证；`io.github.<username>` 是 Central 官方为个人项目推荐的 GitHub 验证后缀（免费、即时、国际认可），替代需域名验证的 `cn.autobind`。5 个 pom（父 + 4 子模块的 groupId/parent 引用/dependencyManagement/模块间依赖）共 12 处同步更新；Java 包名 `cn.autobind.*` 不变（Maven 坐标与包名解耦）
 - **version `1.0-SNAPSHOT` → `1.0.0`**：GA 正式发布（279 测试全绿、API 收口、文档齐备），5 个 pom 同步更新

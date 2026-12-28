@@ -11,6 +11,7 @@ import cn.autobind.core.utils.CastUtils;
 import cn.autobind.core.AutoBindField.Formatter;
 
 import java.io.File;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URL;
 import java.nio.ByteBuffer;
@@ -20,12 +21,14 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.ZoneId;
 import java.util.BitSet;
+import java.util.Currency;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 
 /**
@@ -83,6 +86,49 @@ public class NormalConverter extends AbstractResolvableConverter {
                         return DefaultResult.errorResult(childResult.resultMsg());
                     } else {
                         return DefaultResult.successResult(CastUtils.castSafe(URI.create((String) childResult.instance())));
+                    }
+                }
+            } else if (targetClass == InetAddress.class) {
+                // 对标 fastjson MiscCodec：InetAddress.getByName(host) 解析主机名/IP
+                if (source == null) {
+                    return DefaultResult.successResult();
+                } else if (source instanceof InetAddress) {
+                    return DefaultResult.successResult(CastUtils.castSafe(source));
+                } else {
+                    Result<Object> childResult = convertToString(source, config);
+                    if (!childResult.success()) {
+                        return DefaultResult.errorResult(childResult.resultMsg());
+                    } else {
+                        return DefaultResult.successResult(CastUtils.castSafe(InetAddress.getByName((String) childResult.instance())));
+                    }
+                }
+            } else if (targetClass == Currency.class) {
+                // 对标 fastjson/hutool：Currency.getInstance(currencyCode)，ISO-4217
+                if (source == null) {
+                    return DefaultResult.successResult();
+                } else if (source instanceof Currency) {
+                    return DefaultResult.successResult(CastUtils.castSafe(source));
+                } else {
+                    Result<Object> childResult = convertToString(source, config);
+                    if (!childResult.success()) {
+                        return DefaultResult.errorResult(childResult.resultMsg());
+                    } else {
+                        return DefaultResult.successResult(CastUtils.castSafe(Currency.getInstance((String) childResult.instance())));
+                    }
+                }
+            } else if (targetClass == Pattern.class) {
+                // 对标 fastjson/Jackson：Pattern.compile(pattern)。注意仅默认 flags，
+                // 与 fastjson/Jackson 一致不保留自定义 flags（如 CASE_INSENSITIVE）——需自定义 flags 请走 SPI registerConverter
+                if (source == null) {
+                    return DefaultResult.successResult();
+                } else if (source instanceof Pattern) {
+                    return DefaultResult.successResult(CastUtils.castSafe(source));
+                } else {
+                    Result<Object> childResult = convertToString(source, config);
+                    if (!childResult.success()) {
+                        return DefaultResult.errorResult(childResult.resultMsg());
+                    } else {
+                        return DefaultResult.successResult(CastUtils.castSafe(Pattern.compile((String) childResult.instance())));
                     }
                 }
             } else if (targetClass == File.class) {

@@ -11,6 +11,7 @@ import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URL;
 import java.nio.ByteBuffer;
@@ -34,6 +35,7 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Calendar;
 import java.util.Collection;
+import java.util.Currency;
 import java.util.Date;
 import java.util.Deque;
 import java.util.EnumMap;
@@ -83,6 +85,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicReferenceArray;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 
@@ -120,7 +123,8 @@ public class ResolvableConverters {
     private static final Class<?>[] normalTypes = new Class<?> [] {UUID.class, URL.class,
             URI.class, File.class, Charset.class, Locale.class,
             ZoneId.class, Class.class, Path.class, Boolean.class, boolean.class,
-            ByteBuffer.class, TimeZone.class, EnumSet.class, EnumMap.class, BitSet.class};
+            ByteBuffer.class, TimeZone.class, EnumSet.class, EnumMap.class, BitSet.class,
+            InetAddress.class, Currency.class, Pattern.class};
 
     private static final Class<?>[] atomicTypes = new Class<?> [] {AtomicIntegerArray.class,
             AtomicLongArray.class, AtomicReferenceArray.class,

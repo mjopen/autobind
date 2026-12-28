@@ -9,6 +9,7 @@ import org.junit.Test;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -17,11 +18,13 @@ import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Arrays;
+import java.util.Currency;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -177,6 +180,44 @@ public class ScalarTypeCoverageTest {
         ByteBuffer buffer = AutoBind.convert(new byte[] {1, 2, 3}, ByteBuffer.class);
         Assert.assertEquals(3, buffer.remaining());
         Assert.assertEquals(1, buffer.array()[0]);
+    }
+
+    // ==================== P1 补全：InetAddress / Currency / Pattern ====================
+
+    @Test
+    public void testInetAddressCurrencyPattern() throws Exception {
+        // InetAddress：主机名解析（对标 fastjson MiscCodec getByName）
+        InetAddress addr = AutoBind.convert("localhost", InetAddress.class);
+        Assert.assertEquals(InetAddress.getByName("localhost"), addr);
+        // 同类型直传
+        Assert.assertSame(addr, AutoBind.convert(addr, InetAddress.class));
+        // null 源返回 null（successResult() 空值语义）
+        Assert.assertNull(AutoBind.convert(null, InetAddress.class));
+        // toString 往返（InetAddress.toString 含 hostname/address，与 getByName 输入一致即可）
+        Assert.assertNotNull(AutoBind.convertToString(addr));
+
+        // Currency：ISO-4217 货币代码（对标 fastjson/hutool Currency.getInstance）
+        Assert.assertEquals(Currency.getInstance("CNY"), AutoBind.convert("CNY", Currency.class));
+        Assert.assertEquals(Currency.getInstance("USD"), AutoBind.convert("USD", Currency.class));
+        // 同类型直传
+        Currency cny = Currency.getInstance("CNY");
+        Assert.assertSame(cny, AutoBind.convert(cny, Currency.class));
+        // null 源返回 null
+        Assert.assertNull(AutoBind.convert(null, Currency.class));
+        // Currency.toString 返回货币代码，往返一致
+        Assert.assertEquals("CNY", AutoBind.convertToString(cny));
+
+        // Pattern：正则编译（对标 fastjson/Jackson Pattern.compile）
+        // 注意 Pattern 不重写 equals()（身份相等），断言用 pattern() 比较正则字符串
+        Pattern pattern = AutoBind.convert("\\d+", Pattern.class);
+        Assert.assertEquals("\\d+", pattern.pattern());
+        // 同类型直传
+        Assert.assertSame(pattern, AutoBind.convert(pattern, Pattern.class));
+        // null 源返回 null
+        Assert.assertNull(AutoBind.convert(null, Pattern.class));
+        // Pattern.toString 返回原正则，往返一致
+        Assert.assertEquals("\\d+", AutoBind.convertToString(pattern));
+        // 注意：仅默认 flags，自定义 flags（如 CASE_INSENSITIVE）不保留——与 fastjson/Jackson 一致，需自定义走 SPI
     }
 
     // ==================== 数组 ====================
