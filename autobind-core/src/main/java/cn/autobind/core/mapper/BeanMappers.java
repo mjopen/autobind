@@ -211,15 +211,46 @@ public class BeanMappers {
     }
 
     /**
+     * 默认配置的预计算指纹：内容恒定的默认配置占转换调用绝大多数，
+     * 静态初始化时计算一次复用，命中默认配置时跳过 StringBuilder 拼接
+     */
+    private static final String DEFAULT_CONFIG_FINGERPRINT = configFingerprint0(ResolveConfigs.defaultConfig());
+
+    private static String configFingerprint(ResolveConfig config) {
+        if (config == null) {
+            return "null";
+        }
+        // 默认配置快速路径：getter 判定（无字符串拼接）替代 StringBuilder 指纹计算
+        if (isDefaultConfig(config)) {
+            return DEFAULT_CONFIG_FINGERPRINT;
+        }
+        return configFingerprint0(config);
+    }
+
+    /**
+     * 是否为内容上的默认配置（全部属性为默认值，无格式化/校验/deepSeek 自定义）
+     */
+    private static boolean isDefaultConfig(ResolveConfig config) {
+        if (config.scale() != 0 || config.dateFormat() != null || config.decimalFormat() != null
+                || config.roundingMode() != null || config.defaultValue() != null || config.charset() != null
+                || config.failFast() || config.validationEnable()
+                || config.customConverter() != null || config.validator() != null) {
+            return false;
+        }
+        if (config instanceof AutoBindResolveConfig) {
+            AutoBindResolveConfig autoBindConfig = (AutoBindResolveConfig) config;
+            return !autoBindConfig.deepSeek() && autoBindConfig.formatter() == null;
+        }
+        return true;
+    }
+
+    /**
      * 按配置的有效取值生成指纹，作为 mapper 缓存键的一部分：
      * 相同（源类、目标类型、配置取值）只生成并缓存一个 mapper；
      * 配置取值不同时生成新 mapper 并注入配置，
      * 确保 deepSeek/dateFormat/scale 等全局配置能传导进字段级转换
      */
-    private static String configFingerprint(ResolveConfig config) {
-        if (config == null) {
-            return "null";
-        }
+    private static String configFingerprint0(ResolveConfig config) {
         StringBuilder fp = new StringBuilder(64);
         fp.append(config.scale()).append('|')
                 .append(config.dateFormat()).append('|')
