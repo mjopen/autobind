@@ -114,24 +114,38 @@ public abstract class AbstractBeanMapper<T> implements BeanMapper<T> {
     }
 
     /**
-     * source bean → 中间 map 的 mapper 实例缓存（按 sourceClass 复用）：
+     * source bean → 中间 map 的 mapper 绑定缓存（sourceClass 与 mapper 原子绑定）：
      * 中间 map 的（源类、Map、本 mapper 配置）组合在生命周期内恒定，
-     * 缓存后热路径不再经过 getMapper 的 cacheKey 拼接与指纹计算
+     * 缓存后热路径不再经过 getMapper 的 cacheKey 拼接与指纹计算。
+     * 单槽不可变对象一次 volatile 写整体发布，避免两个独立 volatile 字段的交叉发布窗口
+     * （并发时另一线程可能读到"旧 class + 新 mapper"组合，导致对错误源类调用生成 getter）
      */
-    private volatile BeanMapper<?> sourceToMapMapper;
-
-    private volatile Class<?> sourceToMapMapperClass;
+    private volatile SourceToMapBinding sourceToMapBinding;
 
     private Map<String, Object> getAndConvertSourceMap(Object source) {
         Class<?> sourceClass = source.getClass();
-        BeanMapper<?> mapper = this.sourceToMapMapper;
-        if (mapper == null || this.sourceToMapMapperClass != sourceClass) {
-            mapper = BeanMappers.getMapper(sourceClass, Types.getType(Map.class), config);
-            this.sourceToMapMapper = mapper;
-            this.sourceToMapMapperClass = sourceClass;
+        SourceToMapBinding binding = this.sourceToMapBinding;
+        if (binding == null || binding.sourceClass != sourceClass) {
+            BeanMapper<?> mapper = BeanMappers.getMapper(sourceClass, Types.getType(Map.class), config);
+            binding = new SourceToMapBinding(sourceClass, mapper);
+            this.sourceToMapBinding = binding;
         }
-        BeanMapper<Object> typedMapper = CastUtils.castSafe(mapper);
+        BeanMapper<Object> typedMapper = CastUtils.castSafe(binding.mapper);
         return typedMapper.beanToMap(source);
+    }
+
+    /**
+     * 源类与 mapper 的不可变绑定：字段 final，构造完成后一次 volatile 写发布，
+     * 读侧永远看到一致的 (sourceClass, mapper) 组合
+     */
+    private static final class SourceToMapBinding {
+        final Class<?> sourceClass;
+        final BeanMapper<?> mapper;
+
+        SourceToMapBinding(Class<?> sourceClass, BeanMapper<?> mapper) {
+            this.sourceClass = sourceClass;
+            this.mapper = mapper;
+        }
     }
 
     @Override
