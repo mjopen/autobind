@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 import cn.autobind.core.bean.BeanField;
+import cn.autobind.core.config.AutoBindFieldResolveConfig;
 import cn.autobind.core.config.ResolveConfigs;
 import cn.autobind.core.converter.ResolvableConverter;
 import cn.autobind.core.converter.ResolvableConverters;
@@ -474,7 +475,10 @@ public abstract class AbstractBeanMapper<T> implements BeanMapper<T> {
         if (config == null) {
             return;
         }
-        this.config = config;
+        // 防御性快照：调用方持有的 config 可变（with* 原地修改），
+        // mapper 保存独立副本后外部修改不影响内部转换语义与 FieldPlan 一致性；
+        // 换配置时新快照引用 != planConfig，getFieldPlans 身份比较正确触发重建
+        this.config = new AutoBindFieldResolveConfig(config);
     }
 
     @Override
