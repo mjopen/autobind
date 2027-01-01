@@ -12,6 +12,7 @@ import cn.autobind.core.mapper.BeanMappers;
 import cn.autobind.core.result.DefaultResult;
 import cn.autobind.core.result.Result;
 import cn.autobind.core.utils.CastUtils;
+import cn.autobind.core.utils.ConversionContext;
 import cn.autobind.core.utils.TypeUtils;
 
 /**
@@ -45,10 +46,17 @@ public class JavaBeanConverter extends AbstractResolvableConverter {
         }
         BeanMapper<T> mapper = BeanMappers.getMapper(source.getClass(), targetType, config);
         Result<T> result;
-        if (TypeUtils.isMapClass(source.getClass())) {
-            result = mapper.mapToBean(CastUtils.toMap((Map<?, ?>) source), config.validator());
-        } else {
-            result = mapper.beanToBean(source, config.validator());
+        // 循环引用防护：嵌套 bean/Map 转换进入时标记源对象，环回到同一对象即抛 ConvertException
+        // （自引用/A↔B 不再无限递归导致 StackOverflowError）；正常嵌套与共享引用不受影响
+        ConversionContext.enter(source);
+        try {
+            if (TypeUtils.isMapClass(source.getClass())) {
+                result = mapper.mapToBean(CastUtils.toMap((Map<?, ?>) source), config.validator());
+            } else {
+                result = mapper.beanToBean(source, config.validator());
+            }
+        } finally {
+            ConversionContext.exit(source);
         }
         if (!result.success()) {
             return DefaultResult.errorResult(result.instance(), result.resultMsg());

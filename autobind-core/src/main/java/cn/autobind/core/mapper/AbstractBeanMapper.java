@@ -416,10 +416,22 @@ public abstract class AbstractBeanMapper<T> implements BeanMapper<T> {
      * @return value
      */
     private Object doGetValue(String keyName, Map<String, Object> source, boolean deepSeek) {
+        return doGetValue(keyName, source, deepSeek, new IdentityHashMap<>());
+    }
+
+    /**
+     * deepSeek 递归嵌套 Map 查找：IdentityHashMap 按引用身份跟踪已访问 Map，
+     * 遇到循环 Map（自引用或祖先环）时停止该分支返回 null，避免无限递归 StackOverflowError
+     */
+    private Object doGetValue(String keyName, Map<String, Object> source, boolean deepSeek,
+                              IdentityHashMap<Map<String, Object>, Boolean> visited) {
         if (source.get(keyName) != null) {
             return source.get(keyName);
         }
         if (!deepSeek) {
+            return null;
+        }
+        if (visited.put(source, Boolean.TRUE) != null) {
             return null;
         }
         Set<Map.Entry<String, Object>> entries = source.entrySet();
@@ -427,7 +439,7 @@ public abstract class AbstractBeanMapper<T> implements BeanMapper<T> {
         for (Map.Entry<String, Object> entry : entries) {
             Object value = entry.getValue();
             if (value instanceof Map) {
-                Object fieldValue = doGetValue(keyName, CastUtils.castSafe(value), deepSeek);
+                Object fieldValue = doGetValue(keyName, CastUtils.castSafe(value), deepSeek, visited);
                 if (fieldValue != null) {
                     return fieldValue;
                 }
