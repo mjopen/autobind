@@ -182,6 +182,10 @@ public class TypeUtils {
     public static List<Object> arrayOrCollectionToList(Object object) {
         if (object == null) {
             return new ArrayList<>();
+        } else if (object instanceof List) {
+            // List 源直接复用：两个调用点（CollectionConverter/ArrayConverter）均只读遍历，
+            // 避免每次转换一次全量 ArrayList 复制
+            return CastUtils.castSafe(object);
         } else if (isCollectionClass(object.getClass())) {
             return new ArrayList<>((Collection<?>) object);
         } else if (isArrayClass(object.getClass())) {
@@ -196,18 +200,20 @@ public class TypeUtils {
     private static List<Object> arrayToList(Object array) {
         if (array == null || !isArrayClass(array.getClass())) {
             return new ArrayList<>();
-        } else {
-            int size = Array.getLength(array);
-            if (size == 0) {
-                return new ArrayList<>();
-            } else {
-                List<Object> collection = new ArrayList<>();
-                for (int i = 0; i < size; i++) {
-                    collection.add(Array.get(array, i));
-                }
-                return collection;
-            }
         }
+        // 对象数组用 Arrays.asList 视图（不复制装箱）；primitive 数组仍需逐元素装箱
+        if (array instanceof Object[]) {
+            return Arrays.asList((Object[]) array);
+        }
+        int size = Array.getLength(array);
+        if (size == 0) {
+            return new ArrayList<>();
+        }
+        List<Object> collection = new ArrayList<>();
+        for (int i = 0; i < size; i++) {
+            collection.add(Array.get(array, i));
+        }
+        return collection;
     }
 
     /**
