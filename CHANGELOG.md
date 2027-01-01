@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+### 特性：批次二（record 支持 + SpEL 拆分 + 性能优化）
+- **record 支持**（`55b7fa4`）：新增 `RecordUtils`（JDK 8 反射访问 record API，不 import `java.lang.Record`/`RecordComponent`，JDK 8 上 `isRecord` 恒 false 正常降级）。source 侧 component accessor（`name()`）识别读取；target 侧走 `convertToRecord`——先完成字段值转换，再按 component 声明顺序经规范构造器一次性创建（替代普通 bean 的 newTarget + setter bind），最后在完整 record 上校验；record target 直线路径门控（无无参构造器/setter，不进 ASM 直线），null source 用全默认参数调规范构造器。覆盖 bean↔record、map→record、record→record、record→map、嵌套 record、零组件 record、缺失字段默认值
+- **SpEL 拆分为可选模块**（`54d4305`）：新增 `ConditionEvaluator` SPI（条件求值解耦）+ `ConditionEvaluators`（ServiceLoader 懒加载），`FieldConditionValidator`/`BeanValidator` 移除 SpEL 类型依赖；新增 `autobind-validation-spel` 模块提供 SpEL 实现（autobind-api 依赖它保持 condition 开箱即用）。**core 依赖树仅剩 byte-buddy + asm，无 Spring 依赖**，真正轻量化；无 ConditionEvaluator 实现时 condition 字段收集明确错误（提示需引擎模块）而非静默跳过
+- **集合/数组/Map 性能优化**（`0556625`）：`arrayOrCollectionToList` 对 List 源直接复用（不再 `new ArrayList` 全量复制），对象数组用 `Arrays.asList` 视图（不再逐元素装箱）；两个调用点（CollectionConverter/ArrayConverter）均只读遍历，语义不变。基准：List 复制 109ms→0ms、对象数组装箱 858ms→2ms
+- **默认配置快速缓存推广**（`9c14f03`）：`configFingerprint` 对内容上的默认配置用预计算常量指纹（静态初始化算一次），`isDefaultConfig` 用 getter 判定（无字符串拼接）替代每次 getMapper 的 StringBuilder 指纹计算——默认配置占转换调用绝大多数
+
+### 测试（批次二）
+- 新增 15 个测试：`RecordSupportTest`（10，record 各方向/嵌套/零组件/缺失字段/null source，fixture 用运行时 javax.tools 编译保持 JDK 8 测试源码兼容，JDK 16+ 执行）、`ConditionValidationTest`（5，condition 通过/失败/自定义 errorMsg/嵌套属性/无 condition，填补 SpEL condition 端到端测试缺口）
+- 全量测试 **301 全绿**（286 + record 10 + condition 5），BUILD SUCCESS
+
 ### 缺陷修复：正确性批次一（P0 三项 + 合并语义 + CI 门禁）
 - **注解合并语义修正**（`ef4ae4c`）：`@AutoBindField`/`@AutoBindExcelField` 的 scale 默认值 0→-1、dateFormat 默认值 `"yyyy-MM-dd HH:mm:ss"`→`""`、charset 默认值 `"UTF-8"`→`""`，合并从"无条件覆盖"改为"非哨兵值才覆盖全局"——fieldName-only 注解不再意外屏蔽全局 scale/dateFormat/charset；`AutoBindFieldResolveConfig` 两个 merge 方法去重为 `doMerge`；同步修复 `DirectConversionInterceptor.FieldEmission` 与 `hasFormatAnnotations` 的 dateFormat 空串判断（缺 isNullOrEmpty 前置会误标 DATE_FORMAT 阻断 SCALE 分支）
 - **source 侧渲染语义同步**（`0303467`）：`renderSourceFieldAnnotations` 有注解字段在 config 非 null 时复用 `ResolveConfigs.create` 合并，与目标侧哨兵语义单点一致（修复前直接读原始注解值，fieldName-only 时全局配置仍被跳过）
