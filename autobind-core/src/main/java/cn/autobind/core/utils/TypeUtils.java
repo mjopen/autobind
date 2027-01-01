@@ -232,6 +232,11 @@ public class TypeUtils {
                     || cls.isSynthetic()) {
                 return false;
             }
+            // record 直接判定为可映射聚合类型：component accessor（name()）读取 + 规范构造器注入，
+            // 不走普通 JavaBean 的 getter/setter 判定
+            if (RecordUtils.isRecord(cls)) {
+                return true;
+            }
             AtomicBoolean found = new AtomicBoolean(false);
             ReflectionTools.doWithFields(cls, (field) -> {
                 if (!Modifier.isStatic(field.getModifiers())) {

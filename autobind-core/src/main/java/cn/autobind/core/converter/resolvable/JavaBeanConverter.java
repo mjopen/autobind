@@ -13,6 +13,7 @@ import cn.autobind.core.result.DefaultResult;
 import cn.autobind.core.result.Result;
 import cn.autobind.core.utils.CastUtils;
 import cn.autobind.core.utils.ConversionContext;
+import cn.autobind.core.utils.RecordUtils;
 import cn.autobind.core.utils.TypeUtils;
 
 /**
@@ -36,6 +37,15 @@ public class JavaBeanConverter extends AbstractResolvableConverter {
         }
         if (source == null) {
             try {
+                if (RecordUtils.isRecord(targetType.resolve())) {
+                    // record：null source 用全默认参数调规范构造器（对齐普通 bean 空实例语义）
+                    RecordUtils.RecordDescriptor descriptor = RecordUtils.getDescriptor(targetType.resolve());
+                    Object[] args = new Object[descriptor.components.length];
+                    for (int i = 0; i < descriptor.components.length; i++) {
+                        args[i] = RecordUtils.defaultComponentValue(descriptor.components[i].type);
+                    }
+                    return DefaultResult.successResult(CastUtils.castSafe(descriptor.canonicalConstructor.newInstance(args)));
+                }
                 return DefaultResult.successResult(CastUtils.castSafe(targetType.resolve().newInstance()));
             } catch (Exception e) {
                 return DefaultResult.errorResult("create intance error");

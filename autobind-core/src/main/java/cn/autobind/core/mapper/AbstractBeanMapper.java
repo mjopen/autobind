@@ -11,8 +11,10 @@ import cn.autobind.core.converter.ResolvableConverter;
 import cn.autobind.core.converter.ResolvableConverters;
 import cn.autobind.core.bean.BeanClass;
 import cn.autobind.core.exception.AutoBindException;
+import cn.autobind.core.result.DefaultResult;
 import cn.autobind.core.result.Result;
 import cn.autobind.core.type.Types;
+import java.lang.reflect.InvocationTargetException;
 import cn.autobind.core.*;
 import cn.autobind.core.utils.*;
 import cn.autobind.core.validator.BeanValidator;
@@ -97,12 +99,18 @@ public abstract class AbstractBeanMapper<T> implements BeanMapper<T> {
         this.beanType = beanType;
         try {
             if (TypeUtils.isJavaBeanClass(targetClazz)) {
-                try {
-                    this.target = CastUtils.castSafe(targetClazz.newInstance());
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
+                if (RecordUtils.isRecord(targetClazz)) {
+                    // record：不预实例化（无无参构造器），仅初始化元数据，
+                    // target 在转换时先完成字段值转换再经规范构造器一次性创建
+                    this.beanClass = BeanClass.forClass(targetClazz);
+                } else {
+                    try {
+                        this.target = CastUtils.castSafe(targetClazz.newInstance());
+                    } catch (Exception e) {
+                        throw new RuntimeException(e);
+                    }
+                    this.beanClass = BeanClass.forClass(targetClazz);
                 }
-                this.beanClass = BeanClass.forClass(targetClazz);
             } else {
                 this.target = CastUtils.castSafe(TypeUtils.createMap(targetClazz));
             }
@@ -151,6 +159,13 @@ public abstract class AbstractBeanMapper<T> implements BeanMapper<T> {
 
     @Override
     public Result<T> beanToBean(Object source, Validator validator) {
+        if (RecordUtils.isRecord(beanType.resolveOrObject())) {
+            Map<String, Object> sourceMap = getAndConvertSourceMap(source);
+            // source 侧 @AutoBindField 格式化属性在字段级转换前渲染到中间 map；
+            // config 传 null 仅按注解渲染：全局格式化属性由目标侧类型感知转换处理，避免 Date→Date 丢毫秒
+            renderSourceFieldAnnotations(source, sourceMap, null);
+            return convertToRecord(sourceMap, validator);
+        }
         T target = newTarget();
         BeanValidator<T> beanValidator = new BeanValidator<>(this, target);
         Map<String, Object> sourceMap = getAndConvertSourceMap(source);
@@ -172,10 +187,88 @@ public abstract class AbstractBeanMapper<T> implements BeanMapper<T> {
 
     @Override
     public Result<T> mapToBean(Map<String, Object> map, Validator validator) {
+        if (RecordUtils.isRecord(beanType.resolveOrObject())) {
+            return convertToRecord(map, validator);
+        }
         T target = newTarget();
         BeanValidator<T> beanValidator = new BeanValidator<>(this, target);
         toBean4Map(target, map, validator, beanValidator);
         return beanValidator.validate();
+    }
+
+    /**
+     * record 目标转换：先完成字段值转换，再按 component 声明顺序经规范构造器一次性创建，
+     * 最后在完整 record 上执行字段条件与全局校验（record 不可变，不走 newTarget + setter bind）。
+     */
+    private Result<T> convertToRecord(Map<String, Object> beanMap, Validator validator) {
+        Class<?> targetClazz = beanType.resolveOrObject();
+        RecordUtils.RecordDescriptor descriptor = RecordUtils.getDescriptor(targetClazz);
+        FieldPlan[] fieldPlans = getFieldPlans();
+        Map<String, Object> valueMap = new HashMap<>();
+        List<String[]> convertErrors = new ArrayList<>();
+        for (FieldPlan fieldPlan : fieldPlans) {
+            if (fieldPlan.converter == null) {
+                continue;
+            }
+            Object fieldValue = getValue(fieldPlan.valueKey, beanMap, fieldPlan.deepSeek);
+            Result<Object> result = fieldPlan.converter.convert(fieldValue, fieldPlan.fieldType, fieldPlan.fieldConfig);
+            if (!result.success()) {
+                convertErrors.add(new String[]{fieldPlan.beanField.getFieldName(),
+                        buildFieldErrorMsg(result.resultMsg(), fieldPlan.beanField.getFieldName())});
+            }
+            valueMap.put(fieldPlan.mapKey, result.instance());
+        }
+        // 按 component 声明顺序组装构造器参数（缺失/失败字段用默认值）
+        Object[] args = new Object[descriptor.components.length];
+        for (int i = 0; i < descriptor.components.length; i++) {
+            RecordUtils.RecordComponentInfo component = descriptor.components[i];
+            Object value = valueMap.get(component.name);
+            args[i] = value != null ? value : RecordUtils.defaultComponentValue(component.type);
+        }
+        T record;
+        try {
+            record = CastUtils.castSafe(descriptor.canonicalConstructor.newInstance(args));
+        } catch (Exception e) {
+            Throwable cause = e instanceof InvocationTargetException ? ((InvocationTargetException) e).getTargetException() : e;
+            return DefaultResult.errorResult("record construct error: " + cause.getMessage());
+        }
+        BeanValidator<T> beanValidator = new BeanValidator<>(this, record);
+        for (FieldPlan fieldPlan : fieldPlans) {
+            beanValidator.addConditionValidator(fieldPlan.beanField);
+        }
+        beanValidator.addGlobalValidator(validator);
+        for (String[] err : convertErrors) {
+            beanValidator.addGlobalValidator((t, errors) -> errors.collectError(err[0], err[1]));
+        }
+        return beanValidator.validate();
+    }
+
+    /**
+     * 获取字段级转换计划，setConfig 更换配置后自动重建。
+     * protected 供直接转换的生成子类复用
+     */
+    private static Object defaultComponentValue(Class<?> type) {
+        if (!type.isPrimitive()) {
+            return null;
+        }
+        if (type == boolean.class) {
+            return false;
+        } else if (type == char.class) {
+            return '\0';
+        } else if (type == byte.class) {
+            return (byte) 0;
+        } else if (type == short.class) {
+            return (short) 0;
+        } else if (type == int.class) {
+            return 0;
+        } else if (type == long.class) {
+            return 0L;
+        } else if (type == float.class) {
+            return 0f;
+        } else if (type == double.class) {
+            return 0d;
+        }
+        return null;
     }
 
     protected void toBean4Map(T target, Map<String, Object> beanMap, Validator validator, BeanValidator<T> beanValidator) {

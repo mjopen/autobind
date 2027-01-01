@@ -13,6 +13,7 @@ import cn.autobind.core.mapper.interceptor.MapToBeanDirectInterceptor;
 import cn.autobind.core.mapper.interceptor.MapToBeanInterceptor;
 import cn.autobind.core.type.Types;
 import cn.autobind.core.utils.CastUtils;
+import cn.autobind.core.utils.RecordUtils;
 import cn.autobind.core.utils.Constants;
 import cn.autobind.core.utils.TypeUtils;
 import cn.autobind.core.utils.StringUtils;
@@ -174,7 +175,7 @@ public class BeanMappers {
             }
             return CastUtils.castSafe(BEAN_MAPPER.computeIfAbsent(cacheKey, key -> {
                 try {
-                    Class<?> beanMapperClass = new ByteBuddy()
+                    DynamicType.Builder<?> builder = new ByteBuddy()
                             .with(ClassFileVersion.JAVA_V8)
                             .subclass(AbstractBeanMapper.class)
                             .visit(COMPUTE_FRAMES)
@@ -183,9 +184,14 @@ public class BeanMappers {
                             .constructor(ElementMatchers.takesArguments(TypeInfo.class))   // 拦截已继承的 (TypeInfo) 构造器
                             .intercept(MethodCall.invoke(
                                             AbstractBeanMapper.class.getDeclaredConstructor(TypeInfo.class))
-                                    .withArgument(0))
-                            .method(ElementMatchers.named("bind"))
-                            .intercept(new MapToBeanInterceptor(targetType.resolveOrObject()))
+                                    .withArgument(0));
+                    // record target 走 convertToRecord 规范构造器注入，不经过 setter bind——
+                    // 不安装 MapToBeanInterceptor（其生成期对 record 的 null writeMethod 解引用），用父类空 bind
+                    if (!RecordUtils.isRecord(targetType.resolveOrObject())) {
+                        builder = builder.method(ElementMatchers.named("bind"))
+                                .intercept(new MapToBeanInterceptor(targetType.resolveOrObject()));
+                    }
+                    Class<?> beanMapperClass = builder
                             .make()
                             .load(Thread.currentThread().getContextClassLoader(),
                                     ClassLoadingStrategy.Default.INJECTION).getLoaded();
@@ -247,6 +253,10 @@ public class BeanMappers {
         if (!TypeUtils.isJavaBeanClass(sourceClass) || !TypeUtils.isJavaBeanClass(targetClass)) {
             return false;
         }
+        // record target 无无参构造器与 setter，走 convertToRecord 规范构造器注入，不进直线路径
+        if (RecordUtils.isRecord(targetClass)) {
+            return false;
+        }
         if (CastUtils.deepSeek(config) || config.validationEnable() || config.validator() != null) {
             return false;
         }
@@ -270,6 +280,10 @@ public class BeanMappers {
      */
     private static boolean canGenerateDirectMapToBean(Class<?> sourceClass, Class<?> targetClass, ResolveConfig config) {
         if (!Map.class.isAssignableFrom(sourceClass) || !TypeUtils.isJavaBeanClass(targetClass)) {
+            return false;
+        }
+        // record target 无无参构造器与 setter，走 convertToRecord 规范构造器注入，不进直线路径
+        if (RecordUtils.isRecord(targetClass)) {
             return false;
         }
         if (CastUtils.deepSeek(config) || config.validationEnable() || config.validator() != null) {

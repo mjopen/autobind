@@ -14,6 +14,7 @@ import cn.autobind.core.ResolveConfig;
 import cn.autobind.core.bean.field.BeanFields;
 import cn.autobind.core.config.ResolveConfigs;
 import cn.autobind.core.utils.ReflectionTools;
+import cn.autobind.core.utils.RecordUtils;
 import cn.autobind.core.utils.TypeUtils;
 
 import cn.autobind.core.utils.StringUtils;
@@ -107,7 +108,13 @@ public class BeanClass {
             if (isIgnoredField(field)) {
                 return;
             }
-            if (findReadMethod(field) == null || findWriteMethod(field) == null) {
+            // record 字段只要求读访问器（component accessor），无写访问器（不可变，构造器注入）；
+            // 普通 bean 字段要求读、写方法同时存在
+            boolean recordField = RecordUtils.isRecord(field.getDeclaringClass());
+            if (findReadMethod(field) == null) {
+                return;
+            }
+            if (!recordField && findWriteMethod(field) == null) {
                 return;
             }
             if (TypeUtils.isJavaBeanClass(field.getType())) {
@@ -135,6 +142,17 @@ public class BeanClass {
 
     public static Method findReadMethod(Field field) {
         return CLASS_READ_METHOD_CACHE.computeIfAbsent(field, key -> {
+            // record component：直接使用 component accessor（name() 方法）
+            if (RecordUtils.isRecord(field.getDeclaringClass())) {
+                RecordUtils.RecordDescriptor descriptor = RecordUtils.getDescriptor(field.getDeclaringClass());
+                if (descriptor != null) {
+                    for (RecordUtils.RecordComponentInfo component : descriptor.components) {
+                        if (component.name.equals(field.getName())) {
+                            return component.accessor;
+                        }
+                    }
+                }
+            }
             String capitalized = Character.toUpperCase(field.getName().charAt(0)) + field.getName().substring(1);
             // get 前缀优先
             Method readMethod = ReflectionTools.findMethod(field.getDeclaringClass(), "get" + capitalized);
@@ -147,6 +165,10 @@ public class BeanClass {
     }
 
     public static Method findWriteMethod(Field field) {
+        // record 不可变，无写访问器（构造器注入，不经 setter）
+        if (RecordUtils.isRecord(field.getDeclaringClass())) {
+            return null;
+        }
         return CLASS_WRITE_METHOD_CACHE.computeIfAbsent(field, key -> {
             String setterMethodName = "set" + Character.toUpperCase(field.getName().charAt(0)) + field.getName().substring(1);
             return ReflectionTools.findMethod(field.getDeclaringClass(), setterMethodName, field.getType());

@@ -34,7 +34,10 @@ public abstract class AbstractBeanField implements BeanField {
         this.beanClass = beanClass;
         this.writeMethod = BeanClass.findWriteMethod(field);
         this.readMethod = BeanClass.findReadMethod(field);
-        if (this.readMethod == null || this.writeMethod == null) {
+        // record 字段只要求读访问器（component accessor），writeMethod 为 null（不可变，构造器注入）；
+        // 普通 bean 字段要求读、写方法同时存在
+        boolean recordField = cn.autobind.core.utils.RecordUtils.isRecord(field.getDeclaringClass());
+        if (this.readMethod == null || (!recordField && this.writeMethod == null)) {
             throw new IllegalStateException("read or write method not found");
         }
         this.beanType = beanType;
