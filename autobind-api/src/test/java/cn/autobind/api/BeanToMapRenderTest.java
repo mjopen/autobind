@@ -17,7 +17,7 @@ import java.util.Map;
  * <ul>
  * <li>注解渲染：dateFormat/scale/decimalFormat（与 beanToBean 中间 map 语义一致）</li>
  * <li>合并渲染：无注解字段使用全局配置格式化值（对齐 mapToBean 的合并行为）</li>
- * <li>注解屏蔽全局（merge 为无条件覆盖）</li>
+ * <li>注解显式值覆盖全局；fieldName-only 注解不屏蔽全局（哨兵合并）</li>
  * <li>默认格式不渲染（毫秒保留）</li>
  * <li>beanToBean 中间 map 仅按注解渲染：全局格式化由目标侧类型感知转换处理——
  *     Date 目标直传不丢毫秒、String 目标正确收到全局格式</li>
@@ -157,8 +157,30 @@ public class BeanToMapRenderTest {
         RenderSource source = new RenderSource();
         source.setHoliday(parseDate("2026-05-15 12:34:56"));
         Map<String, Object> map = AutoBind.beanToMap(source, ResolveConfigs.defaultConfig().withDateFormat("dd/MM/yyyy"));
-        // 合并为无条件覆盖：有注解字段用注解值，全局被屏蔽
+        // 注解显式 dateFormat 覆盖全局：有注解字段用注解值
         Assert.assertEquals("2026/05/15", map.get("holiday"));
+    }
+
+    // ==================== source 侧哨兵合并：fieldName-only 注解不屏蔽全局 ====================
+
+    @Test
+    public void testFieldNameOnlyAnnotationKeepsGlobalScaleInBeanToMap() {
+        RenderSource source = new RenderSource();
+        source.setScore(new BigDecimal("27.638"));
+        Map<String, Object> map = AutoBind.beanToMap(source, ResolveConfigs.defaultConfig().withScale(2));
+        // fieldName-only 注解：scale=-1 视为未设置，全局 scale=2 生效（修复前被注解默认值屏蔽）
+        Assert.assertEquals(new BigDecimal("27.64"), map.get("scoreAlias"));
+    }
+
+    @Test
+    public void testFieldNameOnlyAnnotationKeepsGlobalRoundingModeInBeanToMap() {
+        RenderSource source = new RenderSource();
+        source.setScore(new BigDecimal("27.635"));
+        Map<String, Object> map = AutoBind.beanToMap(source,
+                ResolveConfigs.defaultConfig().withScale(2).withRoundingMode(RoundingMode.FLOOR));
+        // fieldName-only 注解：全局 scale=2 生效；
+        // roundingMode 为无条件覆盖（枚举无哨兵），注解默认 HALF_UP 覆盖全局 FLOOR → 27.64
+        Assert.assertEquals(new BigDecimal("27.64"), map.get("scoreAlias"));
     }
 
     // ==================== beanToBean：仅注解渲染 + 目标侧类型感知处理全局 ====================
@@ -188,7 +210,7 @@ public class BeanToMapRenderTest {
         RenderSource source = new RenderSource();
         source.setHoliday(parseDate("2026-05-15 12:34:56"));
         RenderTarget target = AutoBind.convert(source, RenderTarget.class, ResolveConfigs.defaultConfig().withDateFormat("dd/MM/yyyy"));
-        // 有注解字段：source 侧渲染用注解值（合并即无条件覆盖），与 bean→map 一致
+        // 有注解字段：source 侧渲染用注解显式值（非哨兵值才覆盖全局），与 bean→map 一致
         Assert.assertEquals("2026/05/15", target.getHoliday());
     }
 
@@ -208,6 +230,9 @@ public class BeanToMapRenderTest {
         @AutoBindField(fieldName = "nick")
         private String name;
 
+        @AutoBindField(fieldName = "scoreAlias")
+        private BigDecimal score;
+
         @AutoBindField(dateFormat = "yyyy-MM-dd HH:mm:ss")
         private Date anniversary;
 
@@ -221,6 +246,8 @@ public class BeanToMapRenderTest {
         public void setRate(Double rate) { this.rate = rate; }
         public String getName() { return name; }
         public void setName(String name) { this.name = name; }
+        public BigDecimal getScore() { return score; }
+        public void setScore(BigDecimal score) { this.score = score; }
         public Date getAnniversary() { return anniversary; }
         public void setAnniversary(Date anniversary) { this.anniversary = anniversary; }
         public String getPlain() { return plain; }

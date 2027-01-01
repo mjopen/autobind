@@ -266,7 +266,7 @@ public abstract class AbstractBeanMapper<T> implements BeanMapper<T> {
      * 注解声明对 source 与 target 字段均有效：target 侧由 toBean4Map 的配置合并处理，
      * source 侧的 fieldName 已由 beanToMap 生成代码体现。
      * 格式化类属性（dateFormat/scale/decimalFormat）在此按合并语义渲染：
-     * 有注解的字段用注解值（合并即无条件覆盖，与 target 侧 create 一致）；
+     * 有注解的字段经 ResolveConfigs.create 合并（非哨兵值才覆盖全局，与 target 侧 create 一致）；
      * 无注解的字段在 config 非 null 时使用全局配置值（对齐 mapToBean 的合并行为）。
      * config 为 null 时仅按注解渲染（beanToBean 中间 map 场景：
      * 全局格式化属性由目标侧类型感知转换处理——String 目标会被正确格式化、
@@ -291,19 +291,27 @@ public abstract class AbstractBeanMapper<T> implements BeanMapper<T> {
             if (value == null) {
                 continue;
             }
-            // 生效值：有注解字段用注解值（合并即无条件覆盖）；
-            // 无注解字段用全局配置值（仅合并渲染模式）
+            // 生效值：有注解字段经 ResolveConfigs.create 合并（非哨兵值才覆盖全局，与 target 侧语义一致）；
+            // config 为 null 时仅按注解渲染；无注解字段用全局配置值（仅合并渲染模式）
             String dateFormat;
             int scale;
             String decimalFormat;
             RoundingMode roundingMode;
             Object fieldAnnotation = beanField.getFieldAnnotation();
             if (fieldAnnotation instanceof AutoBindField) {
-                AutoBindField autoBindField = (AutoBindField) fieldAnnotation;
-                dateFormat = autoBindField.dateFormat();
-                scale = autoBindField.scale();
-                decimalFormat = autoBindField.decimalFormat();
-                roundingMode = autoBindField.roundingMode();
+                if (config != null) {
+                    ResolveConfig fieldConfig = ResolveConfigs.create(config, beanField);
+                    dateFormat = fieldConfig.dateFormat();
+                    scale = fieldConfig.scale();
+                    decimalFormat = fieldConfig.decimalFormat();
+                    roundingMode = fieldConfig.roundingMode();
+                } else {
+                    AutoBindField autoBindField = (AutoBindField) fieldAnnotation;
+                    dateFormat = autoBindField.dateFormat();
+                    scale = autoBindField.scale();
+                    decimalFormat = autoBindField.decimalFormat();
+                    roundingMode = autoBindField.roundingMode();
+                }
             } else {
                 if (!configHasFormat) {
                     continue;

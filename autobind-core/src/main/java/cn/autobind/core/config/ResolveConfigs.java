@@ -21,12 +21,11 @@ public class ResolveConfigs {
     /**
      * 合并全局配置与字段注解，生成字段级 ResolveConfig。
      *
-     * <p>合并语义为<b>无条件覆盖</b>：字段有 AutoBind 系注解时，所有格式化属性
-     * （dateFormat/scale/roundingMode/decimalFormat 等）全取注解值——即使注解值为默认值
-     * 也覆盖全局配置（全局被屏蔽）；字段无注解或注解非 AutoBind 系时，走纯全局配置的副本。</p>
-     *
-     * <p>注意：这不是"注解优先、全局填充 gaps"的语义——注解默认值同样会屏蔽全局值。
-     * 若需要全局配置对某字段生效，该字段不应携带 AutoBind 系注解。</p>
+     * <p>合并语义为<b>非哨兵值才覆盖</b>：字段有 AutoBind 系注解时，注解显式设置的属性
+     * （dateFormat 非空、scale &ge; 0、charset 非空、decimalFormat/defaultValue 非空等）覆盖全局配置；
+     * 注解默认值（scale=-1、dateFormat=""、charset="" 等哨兵值）视为"未设置"，保留全局配置。
+     * roundingMode 保持无条件覆盖（枚举无法用哨兵标记未设置，HALF_UP 为最常用默认值）。
+     * 字段无注解或注解非 AutoBind 系时，走纯全局配置的副本。</p>
      *
      * @param resolveConfig 全局配置（不可为 null）
      * @param beanField     字段信息（不可为 null）
