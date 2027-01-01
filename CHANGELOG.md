@@ -5,6 +5,20 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### 缺陷修复：正确性批次一（P0 三项 + 合并语义 + CI 门禁）
+- **注解合并语义修正**（`ef4ae4c`）：`@AutoBindField`/`@AutoBindExcelField` 的 scale 默认值 0→-1、dateFormat 默认值 `"yyyy-MM-dd HH:mm:ss"`→`""`、charset 默认值 `"UTF-8"`→`""`，合并从"无条件覆盖"改为"非哨兵值才覆盖全局"——fieldName-only 注解不再意外屏蔽全局 scale/dateFormat/charset；`AutoBindFieldResolveConfig` 两个 merge 方法去重为 `doMerge`；同步修复 `DirectConversionInterceptor.FieldEmission` 与 `hasFormatAnnotations` 的 dateFormat 空串判断（缺 isNullOrEmpty 前置会误标 DATE_FORMAT 阻断 SCALE 分支）
+- **source 侧渲染语义同步**（`0303467`）：`renderSourceFieldAnnotations` 有注解字段在 config 非 null 时复用 `ResolveConfigs.create` 合并，与目标侧哨兵语义单点一致（修复前直接读原始注解值，fieldName-only 时全局配置仍被跳过）
+- **P0-2 源类→mapper 单槽缓存竞态**（`00a95c5`）：`sourceToMapMapper` 与 `sourceToMapMapperClass` 两个独立 volatile 字段存在交叉发布窗口（并发读到"旧 class + 新 mapper"组合，对错误源类调用生成 getter），改为单个 volatile 不可变绑定对象 `{sourceClass, mapper}` 一次原子发布
+- **P0-3 可变配置快照**（`31a958d`）：`setConfig` 做防御性快照（`new AutoBindFieldResolveConfig(config)`），mapper 持有独立副本——外部 `with*` 原地修改不再污染内部转换语义与 FieldPlan 一致性（FieldPlan 仅按配置对象身份判断重建，快照后身份比较仍正确触发）
+- **P0-1 循环引用防护（显式报错）**（`1e8f1f3`）：新增 `ConversionContext`（ThreadLocal + IdentityHashMap）按对象引用身份跟踪递归路径，`JavaBeanConverter` 嵌套 bean/Map 转换进入时标记源对象，环回到同一对象（自引用/A↔B）抛 `ConvertException`（替代 StackOverflowError）；deepSeek 递归嵌套 Map 用 IdentityHashMap 跟踪已访问 Map，遇环停止该分支返回 null；共享引用（非环）与正常嵌套不受影响
+- **CI 质量门禁**（`3a7abed`）：三条流水线（pr/branch/master）命令从 `mvn clean package -Dmaven.test.skip=true` 改为 `mvn clean package` 实际跑测试，制品路径从 `./target` 修正为各模块 target
+
+### 测试
+- 新增回归测试 16 个：`AnnotationMergeSemanticsTest`（6）、`BeanToMapRenderTest` source 侧（2）、`ConcurrencyCorrectnessTest`（1，8 线程×500 迭代多源类型交错）、`ConfigSnapshotTest`（2）、`CircularReferenceTest`（5，自引用/A↔B/共享引用/正常嵌套/deepSeek 循环 Map）
+- 全量测试 **286 全绿**（core + api + integrations + example），BUILD SUCCESS
+
 ## [1.0.0] - 2026-12-26
 
 ### 特性：转换类型补全（P1，对标 fastjson/hutool/mapstruct 差距分析）
