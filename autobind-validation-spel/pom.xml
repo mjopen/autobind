@@ -1,0 +1,46 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.mjopen</groupId>
+        <artifactId>autobind-parent</artifactId>
+        <version>1.0.0</version>
+    </parent>
+    <artifactId>autobind-validation-spel</artifactId>
+    <packaging>jar</packaging>
+    <name>autobind-validation-spel</name>
+    <description>AutoBind SpEL condition evaluator (optional ConditionEvaluator implementation for field condition validation)</description>
+    <url>https://atomgit.com/jackhou1987/autobind</url>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.mjopen</groupId>
+            <artifactId>autobind-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- SpEL 表达式引擎：condition 字段校验的具体实现，按需引入本模块即可获得 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-expression</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>4.13.2</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <source>1.8</source>
+                    <target>1.8</target>
+                    <encoding>UTF-8</encoding>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

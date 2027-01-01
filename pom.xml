@@ -35,6 +35,7 @@
         <module>autobind-core</module>
         <module>autobind-api</module>
         <module>autobind-integrations</module>
+        <module>autobind-validation-spel</module>
         <module>autobind-example</module>
     </modules>
 

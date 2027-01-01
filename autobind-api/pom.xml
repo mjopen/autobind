@@ -19,6 +19,12 @@
              <groupId>io.github.mjopen</groupId>
              <artifactId>autobind-integrations</artifactId>
          </dependency>
+         <!-- SpEL 条件校验实现（ConditionEvaluator SPI），condition 字段校验开箱即用 -->
+         <dependency>
+             <groupId>io.github.mjopen</groupId>
+             <artifactId>autobind-validation-spel</artifactId>
+             <version>${project.version}</version>
+         </dependency>
          <!-- 测试：门面/转换器/配置端到端测试（自 example 迁入） -->
          <dependency>
              <groupId>junit</groupId>
