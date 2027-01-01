@@ -346,7 +346,7 @@ public abstract class AbstractBeanMapper<T> implements BeanMapper<T> {
             Object fieldAnnotation = beanField.getFieldAnnotation();
             if (fieldAnnotation instanceof AutoBindField) {
                 AutoBindField autoBindField = (AutoBindField) fieldAnnotation;
-                if (!Constants.DEFAULT_DATE_FORMAT.equals(autoBindField.dateFormat())
+                if (!StringUtils.isNullOrEmpty(autoBindField.dateFormat()) && !Constants.DEFAULT_DATE_FORMAT.equals(autoBindField.dateFormat())
                         || autoBindField.scale() > 0
                         || !StringUtils.isNullOrEmpty(autoBindField.decimalFormat())) {
                     return true;

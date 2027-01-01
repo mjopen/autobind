@@ -26,9 +26,15 @@ public class AutoBindExcelFieldResolveConfig extends AbstractResolveConfig {
         AutoBindExcelFieldResolveConfig config = new AutoBindExcelFieldResolveConfig(this);
         AutoBindExcelField autoBind = CastUtils.getBeanFieldAnnotation(beanField, AutoBindExcelField.class);
         if (autoBind != null) {
-            config.withDateFormat(autoBind.dateFormat());
-            config.withScale(autoBind.scale());
-            config.withCharset(autoBind.charset());
+            if (!autoBind.dateFormat().isEmpty()) {
+                config.withDateFormat(autoBind.dateFormat());
+            }
+            if (autoBind.scale() >= 0) {
+                config.withScale(autoBind.scale());
+            }
+            if (!autoBind.charset().isEmpty()) {
+                config.withCharset(autoBind.charset());
+            }
             config.withRoundingMode(autoBind.roundingMode());
             config.withDefaultValue(autoBind.defaultValue());
             config.withDecimalFormat(autoBind.decimalFormat());

@@ -376,7 +376,7 @@ public class DirectConversionInterceptor implements Implementation {
             if (sourceField != null && sourceField.getFieldAnnotation() instanceof AutoBindField) {
                 AutoBindField af = (AutoBindField) sourceField.getFieldAnnotation();
                 String dateFormat = af.dateFormat();
-                if (!Constants.DEFAULT_DATE_FORMAT.equals(dateFormat)) {
+                if (!StringUtils.isNullOrEmpty(dateFormat) && !Constants.DEFAULT_DATE_FORMAT.equals(dateFormat)) {
                     this.renderKind = RenderKind.DATE_FORMAT;
                     this.renderPattern = dateFormat;
                     this.renderScale = 0;

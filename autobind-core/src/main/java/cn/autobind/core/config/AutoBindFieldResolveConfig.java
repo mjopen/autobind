@@ -79,31 +79,22 @@ public class AutoBindFieldResolveConfig extends AbstractResolveConfig implements
 
     @Override
     public AutoBindResolveConfig merge(AutoBindField autoBind) {
-        AutoBindResolveConfig config = new AutoBindFieldResolveConfig(this);
-        if (autoBind != null) {
-            boolean deepSeek = config.deepSeek() && autoBind.deepSeek();
-            if (!StringUtils.isNullOrEmpty(autoBind.fieldName()) && autoBind.fieldName().contains(".")) {
-                deepSeek = false;
-            }
-            if (deepSeek) {
-                config.withDeepSeek();
-            }
-            config.withDateFormat(autoBind.dateFormat());
-            config.withScale(autoBind.scale());
-            config.withCharset(autoBind.charset());
-            config.withRoundingMode(autoBind.roundingMode());
-            config.withDefaultValue(autoBind.defaultValue());
-            config.withDecimalFormat(autoBind.decimalFormat());
-            config.withCustomConverter(autoBind.customConverter());
-            config.withFormatter(autoBind.formatter());
-        }
-        return config;
+        return doMerge(autoBind);
     }
 
     @Override
     public ResolveConfig merge(BeanField beanField) {
+        return doMerge(CastUtils.getBeanFieldAnnotation(beanField, AutoBindField.class));
+    }
+
+    /**
+     * 合并语义：非哨兵值才覆盖全局配置。
+     * 注解默认值（scale=-1, dateFormat="", charset=""）视为"未设置"，不覆盖全局；
+     * 显式设置的值覆盖全局。roundingMode 保持无条件覆盖（枚举无法用哨兵标记未设置，
+     * HALF_UP 是最常用默认值，全局设其他值的场景极少）。
+     */
+    private AutoBindResolveConfig doMerge(AutoBindField autoBind) {
         AutoBindResolveConfig config = new AutoBindFieldResolveConfig(this);
-        AutoBindField autoBind = CastUtils.getBeanFieldAnnotation(beanField, AutoBindField.class);
         if (autoBind != null) {
             boolean deepSeek = config.deepSeek() && autoBind.deepSeek();
             if (!StringUtils.isNullOrEmpty(autoBind.fieldName()) && autoBind.fieldName().contains(".")) {
@@ -112,9 +103,15 @@ public class AutoBindFieldResolveConfig extends AbstractResolveConfig implements
             if (deepSeek) {
                 config.withDeepSeek();
             }
-            config.withDateFormat(autoBind.dateFormat());
-            config.withScale(autoBind.scale());
-            config.withCharset(autoBind.charset());
+            if (!StringUtils.isNullOrEmpty(autoBind.dateFormat())) {
+                config.withDateFormat(autoBind.dateFormat());
+            }
+            if (autoBind.scale() >= 0) {
+                config.withScale(autoBind.scale());
+            }
+            if (!StringUtils.isNullOrEmpty(autoBind.charset())) {
+                config.withCharset(autoBind.charset());
+            }
             config.withRoundingMode(autoBind.roundingMode());
             config.withDefaultValue(autoBind.defaultValue());
             config.withDecimalFormat(autoBind.decimalFormat());

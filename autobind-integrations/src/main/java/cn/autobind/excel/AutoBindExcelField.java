@@ -38,9 +38,9 @@ public @interface AutoBindExcelField {
     boolean ignore() default false;
 
     /**
-     * 数值保留小数位数
+     * 数值保留小数位数。-1 表示未设置（合并时不覆盖全局配置），0 为合法值（不保留小数）
      */
-    int scale() default 0;
+    int scale() default -1;
 
     /**
      * 精确模式
@@ -53,7 +53,7 @@ public @interface AutoBindExcelField {
     Class<?> customConverter() default Void.class;
 
     /**
-     * 字符集编码格式
+     * 字符集编码格式。空串表示未设置（合并时不覆盖全局配置）
      */
-    String charset() default "UTF-8";
+    String charset() default "";
 }
